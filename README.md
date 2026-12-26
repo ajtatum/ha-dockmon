@@ -117,7 +117,15 @@ Use these as separate actions. Replace the sample IDs with entities from your ow
     entity_id: update.example_web_image_update
 ```
 
-The update action installs DockMon’s latest candidate. It does not force a blocked update, bypass confirmation, pin a version or create a backup. Check DockMon after a timeout before trying again.
+The update action installs DockMon’s latest candidate. It cannot override a block, pin a version or create a backup. Check DockMon after a timeout before trying again.
+
+### Choose how to handle warnings
+
+**Default: review one image at a time.** Open the container device, read the image update release notes, then press **Confirm and install update**. One press starts installation immediately. The button is unavailable unless that container has a pending image with a verified warning and its update entity is enabled. Target only the specific button in dashboards or scripts. A device-wide button press can also target Restart.
+
+**Optional: approve warnings for standard installs.** Open **Settings → Devices & services → DockMon**. Select the gear on the entry, enable **Allow installation of updates with warnings** and save. This affects all containers on that entry, including automated `update.install` calls. It takes effect without restarting Home Assistant. Enabling the option itself installs nothing. Turn it off to require individual approval again.
+
+The option does not change Docker labels. The separate `dockmon.install_update` action still requires its own explicit approval. Neither path overrides a block. The `native_warning_approval` attribute shows the entry setting. The `requires_confirmation` attribute describes DockMon’s underlying policy.
 
 ### Approve a warning for one update
 
@@ -126,7 +134,7 @@ Check the image update entity’s **Release notes** before approving an update. 
 | Policy | Standard Install or `update.install` | `dockmon.install_update` with explicit approval |
 | --- | --- | --- |
 | `allow` | Normal install | Normal install |
-| `warn` | Stops for review | Approves the verified warning for this call |
+| `warn` | Stops unless the entry option is enabled | Approves the verified warning for this call |
 | `block` | Stops | Stops |
 | `unknown` | DockMon decides | DockMon decides without a forced request |
 

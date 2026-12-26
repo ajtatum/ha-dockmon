@@ -28,6 +28,7 @@ class Monitor:
         self.seen = {}
         self.limit = asyncio.Semaphore(3)
         self.busy = set()
+        self.image_entities = {}
 
     async def fetch(self, endpoint, params=None):
         async with self.co._session().get(

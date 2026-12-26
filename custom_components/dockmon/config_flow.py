@@ -12,10 +12,11 @@ try:
 except ImportError:
     import voluptuous as vol
 from homeassistant import config_entries
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResult
 
 from .const import (
+    CONF_ALLOW_WARNINGS,
     CONF_API_KEY,
     CONF_URL,
     CONF_VERIFY_SSL,
@@ -112,6 +113,11 @@ class DockmonConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     VERSION = 2
 
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: config_entries.ConfigEntry):
+        return DockmonOptionsFlow()
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
@@ -201,4 +207,22 @@ class DockmonConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=STEP_REAUTH_DATA_SCHEMA,
             errors=errors,
             description_placeholders={"url": entry.data[CONF_URL]},
+        )
+
+
+class DockmonOptionsFlow(config_entries.OptionsFlow):
+    """Set the warning policy for this instance only."""
+
+    async def async_step_init(self, user_input=None):
+        current = self.config_entry.options
+        if user_input is not None:
+            return self.async_create_entry(
+                title="",
+                data={**current, CONF_ALLOW_WARNINGS: user_input.get(CONF_ALLOW_WARNINGS) is True},
+            )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema({
+                vol.Required(CONF_ALLOW_WARNINGS, default=current.get(CONF_ALLOW_WARNINGS) is True): bool,
+            }),
         )

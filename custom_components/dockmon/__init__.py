@@ -229,6 +229,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     entry.async_on_unload(coordinator.async_add_listener(_sync_registry))
 
+    async def _options_changed(_hass, _entry):
+        # Entities read live entry options. Keep the event cursor and ongoing installs.
+        coordinator.async_update_listeners()
+
+    entry.async_on_unload(entry.add_update_listener(_options_changed))
     monitor = coordinator.monitor = Monitor(coordinator, entry)
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

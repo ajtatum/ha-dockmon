@@ -10,7 +10,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
+from .const import CONF_ALLOW_WARNINGS, DOMAIN
 from .coordinator import DockmonCoordinator
 from .entity import DockmonContainerEntity
 
@@ -49,6 +49,32 @@ class ImageUpdate(DockmonContainerEntity, UpdateEntity):
         super().__init__(coordinator, container)
         self._attr_unique_id = f"{DOMAIN}_{self.key}_image_update"
 
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        entities = self.coordinator.monitor.image_entities
+        entities[self.key] = self
+
+        @callback
+        def unregister():
+            if entities.get(self.key) is self:
+                entities.pop(self.key, None)
+
+        self.async_on_remove(unregister)
+
+    @property
+    def native_approval(self):
+        return self.coordinator.monitor.entry.options.get(CONF_ALLOW_WARNINGS) is True
+
+    @property
+    def can_confirm(self):
+        info = self.status.get("validation_info")
+        return (
+            self.available and self.status.get("update_available") is True
+            and self.policy[0] == "warn" and isinstance(info, dict)
+            and info.get("result") == "warn"
+            and self.key not in self.coordinator.monitor.busy
+        )
+
     @property
     def status(self):
         cid, result = self.coordinator.monitor.status.get(self.key, (None, {}))
@@ -81,6 +107,8 @@ class ImageUpdate(DockmonContainerEntity, UpdateEntity):
     def release_summary(self):
         policy, reason = self.policy
         if policy == "warn":
+            if self.native_approval:
+                return f"Warning approval enabled for standard installs. {reason}"
             return f"Confirmation required. {reason}"
         if policy == "block":
             return f"Update blocked. {reason}"
@@ -90,9 +118,11 @@ class ImageUpdate(DockmonContainerEntity, UpdateEntity):
         policy, reason = self.policy
         notes = [f"**DockMon policy:** {policy}", reason or "No policy details reported."]
         if policy == "warn":
-            notes.append("After reviewing this warning, use `dockmon.install_update` "
-                         "with `confirm_warning: true` for this entity. "
-                         "The standard Install action does not approve warnings.")
+            if self.native_approval:
+                notes.append("Standard Install and automated `update.install` calls approve verified warnings.")
+            else:
+                notes.append("Review the warning, then use **Confirm and install update** on the container device.")
+            notes.append("For one explicit approval use `dockmon.install_update` with `confirm_warning: true`.")
         elif policy == "block":
             notes.append("No Home Assistant action can override this block.")
         return "\n\n".join(notes)
@@ -107,18 +137,25 @@ class ImageUpdate(DockmonContainerEntity, UpdateEntity):
             "effective_update_policy": policy,
             "update_policy_reason": reason,
             "requires_confirmation": policy == "warn",
+            "native_warning_approval": self.native_approval,
         }
 
     async def async_install(self, version, backup, **kwargs):
         if version or backup:
             raise HomeAssistantError("Only the latest update without backup is supported")
-        await self._install(False)
+        await self._install(self.native_approval, native=True)
 
     async def async_install_update(self, confirm_warning=False):
         """Explicit consent belongs only to this service call."""
         await self._install(confirm_warning is True)
 
-    async def _install(self, confirmed):
+    async def async_confirm_warning(self):
+        """Approve one pending, verified warning without changing options."""
+        if not self.can_confirm:
+            raise HomeAssistantError("No verified warning is awaiting approval for this container.")
+        await self._install(True)
+
+    async def _install(self, confirmed, *, native=False):
         monitor = self.coordinator.monitor
         if not self.available or self.key in monitor.busy:
             raise HomeAssistantError("Container unavailable or busy")
@@ -138,10 +175,12 @@ class ImageUpdate(DockmonContainerEntity, UpdateEntity):
                 raise HomeAssistantError(f"DockMon blocked this update: {reason}")
             if original != self.policy:
                 raise HomeAssistantError("DockMon policy changed. Review the release notes again.")
+            if native:
+                confirmed = confirmed and self.native_approval
             if policy == "warn" and not confirmed:
                 raise HomeAssistantError(
-                    f"Confirmation required: {reason} Review the release notes, then use "
-                    "dockmon.install_update with confirm_warning: true."
+                    f"Confirmation required: {reason}. Review the release notes and press "
+                    "Confirm and install update on this container's device page."
                 )
             if policy == "warn":
                 info = self.status.get("validation_info")
@@ -163,4 +202,4 @@ class ImageUpdate(DockmonContainerEntity, UpdateEntity):
         finally:
             monitor.busy.discard(self.key)
             self._attr_in_progress = False
-            self.async_write_ha_state()
+            self.coordinator.async_update_listeners()

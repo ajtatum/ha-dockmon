@@ -31,3 +31,5 @@ API_CONTAINER_RESTART = "/api/hosts/{host_id}/containers/{container_id}/restart"
 CONTAINER_STATE_RUNNING = "running"
 CONTAINER_STATE_STOPPED = "exited"
 CONTAINER_STATE_PAUSED = "paused"
+
+CONF_ALLOW_WARNINGS = "allow_updates_with_warnings"

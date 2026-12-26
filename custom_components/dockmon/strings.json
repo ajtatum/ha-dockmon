@@ -68,5 +68,16 @@
         }
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "DockMon update settings",
+        "description": "When enabled, the standard Install button and automated update.install calls approve verified warnings for all containers in this DockMon entry. Blocked updates stay blocked. Leave off to approve one image at a time with Confirm and install update.",
+        "data": {
+          "allow_updates_with_warnings": "Allow installation of updates with warnings"
+        }
+      }
+    }
   }
 }
