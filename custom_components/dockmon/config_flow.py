@@ -23,6 +23,7 @@ from .const import (
     DEFAULT_VERIFY_SSL,
     DOMAIN,
 )
+from .naming import is_local, resolve_host, tailscale_name
 from .coordinator import FORBIDDEN, UNAUTHORIZED, DockmonCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -30,6 +31,7 @@ _LOGGER = logging.getLogger(__name__)
 STEP_USER_DATA_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_URL): str,
+        vol.Optional("local_host_name"): str,
         vol.Required(CONF_API_KEY): str,
         vol.Optional(CONF_VERIFY_SSL, default=DEFAULT_VERIFY_SSL): bool,
     }
@@ -134,11 +136,15 @@ class DockmonConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if not errors:
                 await self.async_set_unique_id(unique_id_for(url))
                 self._abort_if_unique_id_configured()
-                host_names = ", ".join(h["name"] for h in hosts)
+                local_name = user_input.get("local_host_name", "").strip()
+                if not local_name and any(is_local(h) for h in hosts):
+                    local_name = tailscale_name(self.hass, url)
+                host_names = ", ".join(resolve_host(h, local_name=local_name)["name"] for h in hosts)
                 return self.async_create_entry(
                     title=f"DockMon ({host_names})",
                     data={
                         CONF_URL: url,
+                        "local_host_name": local_name,
                         CONF_API_KEY: api_key,
                         CONF_VERIFY_SSL: verify_ssl,
                     },

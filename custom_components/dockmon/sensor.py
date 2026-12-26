@@ -72,7 +72,7 @@ CONTAINER_SENSORS: tuple[DockmonSensorEntityDescription, ...] = (
         value_fn=lambda c: _megabytes(c.get("memory_usage")),
     ),
     DockmonSensorEntityDescription(
-        key="health", name="Health", icon="mdi:heart-pulse", value_fn=health,
+        key="health", name="DockMon Health", icon="mdi:heart-pulse", value_fn=health,
     ),
     DockmonSensorEntityDescription(
         key="state",

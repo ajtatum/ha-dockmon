@@ -7,6 +7,7 @@ import re
 from datetime import timedelta
 
 import aiohttp
+from .naming import named_hosts
 from .logic import action_error, health, inspect_health
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -121,6 +122,7 @@ class DockmonCoordinator(DataUpdateCoordinator):
     ) -> None:
         self.url = url.rstrip("/")
         self._unchecked_ids = set()
+        self.local_name = config_entry.data.get("local_host_name", "") if config_entry else ""
         self.granted_capabilities: frozenset[str] | None = None
         self.api_key = api_key
         self.verify_ssl = verify_ssl
@@ -170,7 +172,7 @@ class DockmonCoordinator(DataUpdateCoordinator):
         except aiohttp.ClientError as err:
             raise UpdateFailed(f"Cannot connect to DockMon at {self.url}: {err}") from err
 
-        hosts_by_id = {h["id"]: h for h in hosts}
+        hosts_by_id = named_hosts(self.hass, hosts, self.local_name)
         containers_by_key: dict[str, dict] = {}
         for container in containers:
             key = container_key(container)

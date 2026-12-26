@@ -54,6 +54,14 @@ For redundant services, require an explicit `healthy` result and a successful se
 
 **Upgrading?** Back up the existing component folder, replace it with the new version and restart Home Assistant. Keep the existing integration entry. Allow a few minutes for the first image scan.
 
+## Host names and new entity IDs
+
+During setup, fill in **Local Docker host name** to give the host and its containers a machine name from the start. For example, enter `JolteonLXC` to get **JolteonLXC kutt**. Home Assistant generates IDs using its own naming settings, including any area prefix. The health sensor is called **DockMon Health** to distinguish it from other monitoring integrations.
+
+If the field is blank and the base URL uses a literal IP, setup checks loaded Tailscale sensors for one matching device. It stores the matched name once. No Tailscale installation is required. If there is no unique match, DockMon's hostname or configured name is used. Enter the name explicitly for proxies or DNS URLs.
+
+On an existing installation, a Home Assistant display name on the parent Docker host takes priority for new containers. To change it, rename that host device and reload the integration. Existing entity IDs and manual device names are preserved. Host names in DockMon events follow the resolved display name. Use host IDs in automations when names might change.
+
 ## Permissions
 
 | DockMon capability | Used for |

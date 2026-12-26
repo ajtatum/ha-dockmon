@@ -42,6 +42,9 @@ class Monitor:
         fields = ("id", "timestamp", "host_id", "host_name", "container_id",
                   "container_name", "old_state", "new_state", "severity", "triggered_by")
         data = {field: row.get(field) for field in fields}
+        host = self.co.data["hosts"].get(data["host_id"])
+        if host:
+            data["host_name"] = host["name"]
         data.update(config_entry_id=self.entry.entry_id, event_type=kind,
                     source_type=row.get("event_type"), container_key=key)
         if key:

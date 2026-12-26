@@ -7,12 +7,14 @@
         "data": {
           "url": "DockMon URL",
           "api_key": "API Key",
-          "verify_ssl": "Verify SSL certificate"
+          "verify_ssl": "Verify SSL certificate",
+          "local_host_name": "Local Docker host name (optional)"
         },
         "data_description": {
           "url": "Base address of your DockMon instance, scheme included, and the port if it is not the default one.",
           "api_key": "API key with read+write permissions, from DockMon Settings → API Keys.",
-          "verify_ssl": "Turn this off only if DockMon uses a self-signed certificate. Leaving it on protects the API key in transit."
+          "verify_ssl": "Turn this off only if DockMon uses a self-signed certificate. Leaving it on protects the API key in transit.",
+          "local_host_name": "Enter the machine name for Local Docker. Leave blank to try a matching Tailscale IP sensor during setup. Named remote hosts are unchanged."
         }
       },
       "reauth_confirm": {
