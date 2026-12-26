@@ -56,5 +56,17 @@
       "restarted": "Container restarted",
       "update_available": "Image update became available"
     }
+  },
+  "services": {
+    "install_update": {
+      "name": "Install container update",
+      "description": "Install the latest DockMon image. Blocked updates cannot be approved.",
+      "fields": {
+        "confirm_warning": {
+          "name": "Confirm warning",
+          "description": "Approve the current warning for this call on every selected entity. Review the release notes first."
+        }
+      }
+    }
   }
 }

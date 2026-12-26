@@ -119,6 +119,29 @@ Use these as separate actions. Replace the sample IDs with entities from your ow
 
 The update action installs DockMon’s latest candidate. It does not force a blocked update, bypass confirmation, pin a version or create a backup. Check DockMon after a timeout before trying again.
 
+### Approve a warning for one update
+
+Check the image update entity’s **Release notes** before approving an update. The attributes `effective_update_policy`, `update_policy_reason` and `requires_confirmation` show the current decision. The original `update_policy` attribute is the saved override and can be empty even when a Docker label requires confirmation.
+
+| Policy | Standard Install or `update.install` | `dockmon.install_update` with explicit approval |
+| --- | --- | --- |
+| `allow` | Normal install | Normal install |
+| `warn` | Stops for review | Approves the verified warning for this call |
+| `block` | Stops | Stops |
+| `unknown` | DockMon decides | DockMon decides without a forced request |
+
+For a one-time approval, open **Developer Tools → Actions**, select **DockMon: Install container update**, choose a single update entity and enable **Confirm warning**. In YAML mode use your own entity ID.
+
+```yaml
+action: dockmon.install_update
+target:
+  entity_id: update.example_web_image_update
+data:
+  confirm_warning: true
+```
+
+The action checks the image and policy again before sending the request. If they changed, review the new details. Only a verified warning can send `force=true`. The Docker label stays unchanged. A confirmation applies to every target in that call. Saving this example in a recurring automation approves future warnings on each run. For manual review, run it once from Actions.
+
 ### React to a restart
 
 Choose the container device and **Container restarted** in the automation editor. For more control, listen for `dockmon_event` in **Developer Tools → Events**. A successful restart action or auto-restart record produces `restarted`. Separate stop and start records remain separate events.

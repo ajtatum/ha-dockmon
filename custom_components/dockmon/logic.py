@@ -100,3 +100,36 @@ async def read_events(fetch, start, end, seen):
             raise ValueError("Event backlog exceeds one polling window")
         offset += len(batch)
     return sorted(rows.values(), key=lambda row: (row["timestamp"], row["id"]))
+
+
+def update_policy(status, container):
+    """Resolve the server decision, falling back to the label and saved policy."""
+    info = status.get("validation_info")
+    info = info if isinstance(info, dict) else {}
+    decision = str(info.get("result") or "").lower()
+    labels = (container or {}).get("labels") or {}
+    label = str(labels.get("com.dockmon.update.policy") or "").lower()
+    saved = str(status.get("update_policy") or "").lower()
+    if decision == "block":
+        return "block", info.get("reason") or "DockMon blocked this update."
+    if label == "block":
+        return "block", "Docker label com.dockmon.update.policy is set to block."
+    if decision == "warn":
+        return "warn", info.get("reason") or "DockMon requires confirmation."
+    if label == "warn":
+        return "warn", "Docker label com.dockmon.update.policy is set to warn."
+    if decision == "allow":
+        return "allow", info.get("reason")
+    if label == "allow":
+        return "allow", "Docker label com.dockmon.update.policy is set to allow."
+    if saved in ("block", "warn", "allow"):
+        return saved, "DockMon container policy is set to " + saved + "."
+    return "unknown", None
+
+
+def candidate(status):
+    """Also compare digests when the displayed tag stays the same."""
+    return tuple(status.get(k) for k in (
+        "current_image", "latest_image", "current_digest", "latest_digest",
+        "current_version", "latest_version",
+    ))

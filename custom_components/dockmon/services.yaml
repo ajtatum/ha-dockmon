@@ -1,0 +1,15 @@
+install_update:
+  name: Install container update
+  description: Install the latest image for the selected DockMon update entities. Blocked updates cannot be approved.
+  target:
+    entity:
+      - integration: dockmon
+        domain: update
+  fields:
+    confirm_warning:
+      name: Confirm warning
+      description: Approve the current warning for this call. Review the release notes first. This applies to every selected entity.
+      default: false
+      required: false
+      selector:
+        boolean: {}

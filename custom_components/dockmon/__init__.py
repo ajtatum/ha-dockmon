@@ -186,6 +186,23 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    """Register one entity service across all DockMon instances."""
+    from homeassistant.helpers import service
+    try:
+        import probatio as vol
+    except ImportError:
+        import voluptuous as vol
+
+    service.async_register_platform_entity_service(
+        hass, DOMAIN, "install_update",
+        entity_domain="update",
+        schema={vol.Optional("confirm_warning", default=False): bool},
+        func="async_install_update",
+    )
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up DockMon from a config entry."""
     coordinator = DockmonCoordinator(

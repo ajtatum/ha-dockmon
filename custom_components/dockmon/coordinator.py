@@ -227,7 +227,8 @@ class DockmonCoordinator(DataUpdateCoordinator):
         except TimeoutError:
             _LOGGER.debug("DockMon health inspection exceeded 15 seconds")
 
-    async def async_container_action(self, host_id: str, container_id: str, action: str) -> None:
+    async def async_container_action(self, host_id: str, container_id: str, action: str,
+                                     *, approve_warning: bool = False) -> None:
         """Perform a container action: start, stop, restart."""
         if action == "start":
             path = API_CONTAINER_START
@@ -242,6 +243,8 @@ class DockmonCoordinator(DataUpdateCoordinator):
             raise ValueError(f"Unknown action: {action}")
 
         url = self.url + path.format(host_id=host_id, container_id=container_id)
+        if action == "execute-update" and approve_warning is True:
+            url += "?force=true"
         session = self._session()
         try:
             async with session.post(url, headers=self._headers, allow_redirects=False,
@@ -252,7 +255,17 @@ class DockmonCoordinator(DataUpdateCoordinator):
                         "permission and allowed IPs. Use Reconfigure to replace the key."
                     )
                 resp.raise_for_status()
-                if error := action_error(await resp.json()):
+                payload = await resp.json()
+                if isinstance(payload, dict) and payload.get("status") == "requires_confirmation":
+                    raise HomeAssistantError(
+                        f"DockMon requires confirmation: {payload.get('reason') or 'review policy'}. "
+                        "Review the warning in DockMon. No automatic retry was made."
+                    )
+                if isinstance(payload, dict) and payload.get("status") == "blocked":
+                    raise HomeAssistantError(
+                        f"DockMon blocked this update: {payload.get('reason') or 'policy restriction'}"
+                    )
+                if error := action_error(payload):
                     raise HomeAssistantError(f"DockMon {action}: {error}")
         except aiohttp.ClientResponseError as err:
             raise HomeAssistantError(
