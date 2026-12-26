@@ -1,0 +1,12 @@
+{
+  "domain": "dockmon",
+  "name": "DockMon",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/gautierlabarre/HA-dockmon",
+  "integration_type": "hub",
+  "iot_class": "local_polling",
+  "requirements": [],
+  "version": "1.5.0b1"
+}
