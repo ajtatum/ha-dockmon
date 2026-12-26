@@ -1,12 +1,13 @@
 """DockMon DataUpdateCoordinator."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from datetime import timedelta
 
 import aiohttp
-from .logic import action_error
+from .logic import action_error, health, inspect_health
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
@@ -119,6 +120,8 @@ class DockmonCoordinator(DataUpdateCoordinator):
         config_entry: ConfigEntry | None = None,
     ) -> None:
         self.url = url.rstrip("/")
+        self._unchecked_ids = set()
+        self.granted_capabilities: frozenset[str] | None = None
         self.api_key = api_key
         self.verify_ssl = verify_ssl
         self._headers = {"Authorization": f"Bearer {api_key}"}
@@ -181,11 +184,48 @@ class DockmonCoordinator(DataUpdateCoordinator):
                 continue
             containers_by_key[key] = container
 
+        await self._read_health(containers_by_key.values())
         return {
             "hosts": hosts_by_id,
             "containers": containers,
             "containers_by_key": containers_by_key,
         }
+
+    async def _read_health(self, containers):
+        """Bound inspection work and cache absent checks for immutable Docker IDs."""
+        limit = asyncio.Semaphore(3)
+        active = {(c["host_id"], c["id"]) for c in containers}
+        self._unchecked_ids.intersection_update(active)
+
+        async def inspect_one(c):
+            if health(c) != "unknown":
+                return
+            identity = (c["host_id"], c["id"])
+            if identity in self._unchecked_ids:
+                c["dockmon_health"] = "no_healthcheck"
+                return
+            cid = c.get("short_id") or c["id"].split(":")[-1][:12]
+            endpoint = f"/api/hosts/{c['host_id']}/containers/{cid}/inspect"
+            async with limit:
+                try:
+                    async with self._session().get(
+                        self.url + endpoint, headers=self._headers,
+                        allow_redirects=False, timeout=aiohttp.ClientTimeout(total=5),
+                    ) as response:
+                        response.raise_for_status()
+                        result = inspect_health(await response.json())
+                except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+                    _LOGGER.debug("Health inspection failed for %s (%s)", cid, type(exc).__name__)
+                    return
+            c["dockmon_health"] = result
+            if result == "no_healthcheck":
+                self._unchecked_ids.add(identity)
+
+        try:
+            async with asyncio.timeout(15):
+                await asyncio.gather(*(inspect_one(c) for c in containers))
+        except TimeoutError:
+            _LOGGER.debug("DockMon health inspection exceeded 15 seconds")
 
     async def async_container_action(self, host_id: str, container_id: str, action: str) -> None:
         """Perform a container action: start, stop, restart."""
@@ -206,6 +246,11 @@ class DockmonCoordinator(DataUpdateCoordinator):
         try:
             async with session.post(url, headers=self._headers, allow_redirects=False,
                                     timeout=aiohttp.ClientTimeout(total=900 if action == "execute-update" else ACTION_TIMEOUT)) as resp:
+                if resp.status == FORBIDDEN and action == "execute-update":
+                    raise HomeAssistantError(
+                        "DockMon denied the update (403). Check the key's containers.update "
+                        "permission and allowed IPs. Use Reconfigure to replace the key."
+                    )
                 resp.raise_for_status()
                 if error := action_error(await resp.json()):
                     raise HomeAssistantError(f"DockMon {action}: {error}")
@@ -241,6 +286,7 @@ class DockmonCoordinator(DataUpdateCoordinator):
         if not isinstance(granted, list):
             _LOGGER.debug("DockMon listed no capabilities; skipping the check")
             return ()
+        self.granted_capabilities = frozenset(granted)
         return tuple(c for c in REQUIRED_CAPABILITIES if c not in granted)
 
     async def async_validate_connection(self) -> list[dict]:

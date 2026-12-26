@@ -6,7 +6,7 @@ from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 import aiohttp
-from .logic import action_error
+from homeassistant.helpers import selector
 try:
     import probatio as vol
 except ImportError:
@@ -34,7 +34,14 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
     }
 )
 
-STEP_REAUTH_DATA_SCHEMA = vol.Schema({vol.Required(CONF_API_KEY): str})
+KEY_FIELD = selector.TextSelector(
+    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+)
+STEP_REAUTH_DATA_SCHEMA = vol.Schema({vol.Required(CONF_API_KEY): KEY_FIELD})
+STEP_RECONFIGURE_DATA_SCHEMA = vol.Schema({
+    vol.Required(CONF_API_KEY): KEY_FIELD,
+    vol.Optional("require_update", default=True): bool,
+})
 
 
 def normalize_url(url: str) -> str:
@@ -55,7 +62,7 @@ def unique_id_for(url: str) -> str:
 
 
 async def async_validate(
-    hass: HomeAssistant, url: str, api_key: str, verify_ssl: bool
+    hass: HomeAssistant, url: str, api_key: str, verify_ssl: bool, *, require_update: bool = False
 ) -> tuple[list[dict], dict[str, str]]:
     """Return (hosts, errors) for the given credentials."""
     coordinator = DockmonCoordinator(
@@ -63,6 +70,10 @@ async def async_validate(
     )
     try:
         hosts = await coordinator.async_validate_connection()
+        if not isinstance(hosts, list) or any(
+            not isinstance(h, dict) or not h.get("id") for h in hosts
+        ):
+            return [], {"base": "cannot_connect"}
         # Catch an under-scoped key here rather than let it fail on some later
         # poll or switch press, where a 403 says nothing about what is missing.
         if missing := await coordinator.async_missing_capabilities():
@@ -70,6 +81,11 @@ async def async_validate(
                 "DockMon API key is missing the capabilities: %s", ", ".join(missing)
             )
             return [], {"base": "insufficient_permissions"}
+        if require_update:
+            if coordinator.granted_capabilities is None:
+                return [], {"base": "permissions_unknown"}
+            if "containers.update" not in coordinator.granted_capabilities:
+                return [], {"base": "missing_update"}
         return hosts, {}
     except aiohttp.ClientResponseError as err:
         _LOGGER.debug("DockMon /api/hosts returned HTTP %s", err.status)
@@ -126,6 +142,33 @@ class DockmonConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=STEP_USER_DATA_SCHEMA,
             errors=errors,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Replace credentials on the existing entry after read-only checks."""
+        entry = self._get_reconfigure_entry()
+        errors = {}
+        if user_input is not None:
+            key = user_input[CONF_API_KEY].strip()
+            if not key or any(ch.isspace() for ch in key):
+                errors = {"base": "invalid_auth"}
+            else:
+                _, errors = await async_validate(
+                    self.hass, entry.data[CONF_URL], key,
+                    entry.data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
+                    require_update=user_input.get("require_update", True),
+                )
+                if not errors:
+                    return self.async_update_reload_and_abort(
+                        entry, data_updates={CONF_API_KEY: key}
+                    )
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=STEP_RECONFIGURE_DATA_SCHEMA,
+            errors=errors,
+            description_placeholders={"url": entry.data[CONF_URL]},
         )
 
     async def async_step_reauth(self, entry_data: dict[str, Any]) -> FlowResult:

@@ -21,9 +21,34 @@ def versions(status):
     return current, str(latest)
 
 
+def inspect_health(payload):
+    """Keep only a health result, never Docker configuration or probe logs."""
+    if not isinstance(payload, dict):
+        return "unknown"
+    state = payload.get("State")
+    if not isinstance(state, dict):
+        return "unknown"
+    if state.get("Running") is False:
+        return "stopped"
+    info = state.get("Health")
+    if isinstance(info, dict):
+        status = info.get("Status")
+        if status in ("healthy", "unhealthy", "starting"):
+            return status
+        return "no_healthcheck" if status == "none" else "unknown"
+    config = payload.get("Config")
+    if state.get("Running") is True and isinstance(config, dict):
+        check = config.get("Healthcheck")
+        if not check or (isinstance(check, dict) and check.get("Test") == ["NONE"]):
+            return "no_healthcheck"
+    return "unknown"
+
+
 def health(container):
     if container.get("state") != "running":
         return "stopped"
+    if "dockmon_health" in container:
+        return container["dockmon_health"]
     match = re.search(r"\((?:health: )?(healthy|unhealthy|starting)\)",
                       container.get("status") or "", re.I)
     return match[1].lower() if match else "unknown"

@@ -21,18 +21,32 @@
         "data": {
           "api_key": "API Key"
         }
+      },
+      "reconfigure": {
+        "title": "Replace DockMon API key",
+        "description": "Enter the new key for {url}. The current key stays in place until validation succeeds. The entry will reload automatically.",
+        "data": {
+          "api_key": "New API key",
+          "require_update": "Verify container update permission"
+        },
+        "data_description": {
+          "require_update": "Leave enabled to require containers.update. Disable only for a key used without image installs or for older DockMon versions without capability reporting."
+        }
       }
     },
     "error": {
       "cannot_connect": "Unable to connect to DockMon. Check the address.",
-      "insufficient_permissions": "The API key is valid but its group lacks the required permissions. It needs hosts.view, containers.view and containers.operate, which you can grant in DockMon Settings → API Keys.",
+      "insufficient_permissions": "DockMon denied access. Check the allowed source IP and the hosts.view, containers.view and containers.operate permissions.",
       "invalid_auth": "Invalid API key.",
       "invalid_certificate": "The SSL certificate could not be verified. Turn off certificate verification if DockMon uses a self-signed certificate.",
-      "unknown": "Unexpected error."
+      "unknown": "Unexpected error.",
+      "missing_update": "This key lacks containers.update. Choose a key that can install image updates.",
+      "permissions_unknown": "DockMon did not report key permissions. Check the server version or clear the permission check to continue without verification."
     },
     "abort": {
       "already_configured": "This DockMon instance is already configured.",
-      "reauth_successful": "DockMon was successfully re-authenticated."
+      "reauth_successful": "DockMon was successfully re-authenticated.",
+      "reconfigure_successful": "DockMon API key updated. The integration has reloaded."
     }
   },
   "device_automation": {

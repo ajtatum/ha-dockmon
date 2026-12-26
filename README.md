@@ -1,81 +1,163 @@
-# DockMon for Home Assistant • 1.5.0b1
+<p align="center">
+  <img src="custom_components/dockmon/brand/icon.png" width="96" height="96" alt="DockMon">
+</p>
 
-Independent beta based on [Gautier Labarre's HA-dockmon 1.4.0](https://github.com/gautierlabarre/HA-dockmon). MIT license included. This fork retains the dockmon domain and existing entity identifiers. Install only one copy. An upstream HACS update can overwrite these changes.
+<h1 align="center">DockMon for Home Assistant</h1>
 
-## Install
+<p align="center">Monitor Docker hosts, restart containers and install image updates from Home Assistant.</p>
 
-1. Back up your existing custom component if present. Copy the extracted custom_components/dockmon folder to /config/custom_components/dockmon. Confirm manifest.json sits directly inside dockmon. Restart Home Assistant.
-2. In DockMon Settings → API Keys, create a dedicated key with hosts.view, containers.view and containers.operate. Add events.view for history and containers.update for installs. Restrict visibility to the hosts you intend to control. Use a trusted HTTPS endpoint reachable from Home Assistant.
-3. In Settings → Devices & services → Add integration, select DockMon and enter the base URL and API key. Existing entries should load automatically. Allow the first image scan to finish.
-4. Pick a noncritical container. Listen for dockmon_event in Developer Tools → Events and press its Restart button. Verify the corresponding event and state in DockMon before using automation. Test one image update manually before scheduling anything.
+<p align="center">
+  <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=dockmon"><img src="docs/add-to-home-assistant.svg" alt="Add DockMon to Home Assistant" height="40"></a>
+</p>
 
-## What to expect
+<p align="center"><a href="#installation">Installation</a> · <a href="#permissions">Permissions</a> · <a href="#automations">Automations</a> · <a href="#troubleshooting">Troubleshooting</a></p>
 
-Inventory refreshes every 60 seconds. CPU and memory can be unknown without DockMon stats collection. Health reads Docker's status text. Only an explicit healthy marker counts as healthy. Configure an actual Docker health check or use a separate functional probe.
+**First time here?** [Install the component](#installation) and restart Home Assistant before clicking the button. It opens the setup form for DockMon. It does not download the integration.
 
-Every five minutes after the previous pass, up to three concurrent requests read cached update-status results. Enable update checking in DockMon. Unchecked images can remain unavailable. Identical tags use digest suffixes when possible. A new build label means DockMon reports an update without distinct version identifiers. The Updates panel uses update.install. Only the latest candidate is supported. No force, version pin or HA backup. Check DockMon for warnings, restrictions and rollbacks. After a timeout verify the operation in DockMon before retrying.
+## What you can do
 
-Event history polls every 15 seconds with overlapping windows and ID deduplication. On reload the window starts fresh. Events during HA downtime are not replayed. Keep server clocks synchronized. Device triggers include started, stopped, restarted and update available. Restarted requires a successful restart action or auto-restart record. A stop/start pair stays two events because it can also mean an intentional shutdown followed by a start. Multiple records can describe one operation. Use a cooldown for notification automations.
+Connect Home Assistant to [DockMon](https://github.com/darthnorse/dockmon) with one API key per instance. DockMon handles the Docker connections. Home Assistant discovers the hosts and containers visible to your key.
 
-The dockmon_event bus payload includes config_entry_id, device_id when matched, container_key, host_id, host_name, container_id, container_name, event_type, source_type, old_state, new_state, triggered_by, severity, id and timestamp. Update availability fires on a known clear-to-pending transition. Use the update entity to find already pending images. Compose replicas sharing a project and service can collide under the upstream identity scheme. Check target identity before controlling replicas.
+| Feature | In Home Assistant |
+| --- | --- |
+| Host overview | See how many containers are running on each Docker host. |
+| Container monitoring | Track CPU usage, memory usage, memory percentage, state and Docker health. |
+| Container controls | Start or stop a container with a switch. Restart it with a button. |
+| Image updates | Review available images in the Updates panel and install the latest candidate with `update.install`. |
+| Event history | Catch logged restarts even when a container is running at both inventory polls. |
+| Device triggers | Build automations for starts, stops, successful restarts and newly available updates. |
+| Key rotation | Replace a key in place with **Reconfigure**. Keep the existing entry, URL and TLS settings. |
 
-## Example automation
+### Running and healthy are different signals
 
-Replace sample identifiers using your entity picker. For the automation editor, assign category Homelab and labels Docker and Notifications in the UI.
+A container can be running while its application is still starting or failing checks. Use the **Running** binary sensor for process state and **Health** for readiness.
+
+| Health state | Meaning |
+| --- | --- |
+| `healthy` | The Docker health check passed. |
+| `starting` | Docker is waiting for the initial checks. |
+| `unhealthy` | Docker reports a failing health check. |
+| `no_healthcheck` | The container has no active Docker health check. |
+| `stopped` | The container is not running. |
+| `unknown` | The integration could not determine health. |
+
+For redundant services, require an explicit `healthy` result and a successful service probe before updating the next instance.
+
+## Installation
+
+1. [Download the repository ZIP](https://github.com/ajtatum/ha-dockmon/archive/refs/heads/main.zip) or use a packaged release. Extract it.
+2. Copy the entire `custom_components/dockmon` directory into your Home Assistant configuration directory. Check that `/config/custom_components/dockmon/manifest.json` exists.
+3. Restart Home Assistant. Local light and dark icons require Home Assistant 2026.3 or later.
+4. In DockMon, open **Settings → API Keys** and create a dedicated key with the [permissions below](#permissions).
+5. [Open the DockMon setup form](https://my.home-assistant.io/redirect/config_flow_start/?domain=dockmon) or go to **Settings → Devices & services → Add integration → DockMon**.
+6. Enter the DockMon base URL, such as `https://dockmon.example.com:8001`, and the API key. Use an address reachable from Home Assistant and keep certificate verification enabled with a trusted certificate.
+
+**Upgrading?** Back up the existing component folder, replace it with the new version and restart Home Assistant. Keep the existing integration entry. Allow a few minutes for the first image scan.
+
+## Permissions
+
+| DockMon capability | Used for |
+| --- | --- |
+| `hosts.view` | Host discovery |
+| `containers.view` | Inventory, health inspection and image status |
+| `containers.operate` | Start, stop and restart |
+| `events.view` | Polling DockMon event history |
+| `containers.update` | Installing image updates |
+
+The first three capabilities are required at setup when DockMon reports permissions. Choose the least privileged group that supports the features you need. An Operators key can restart containers while lacking permission to install updates. Restrict the key to the source IP DockMon sees for Home Assistant where possible.
+
+### Replace an API key
+
+Open **Settings → Devices & services → DockMon**. Select **⋮ → Reconfigure** on the existing entry. Enter the replacement key and leave **Verify container update permission** enabled for image installs.
+
+Validation uses read-only requests. A failed check leaves the previous key in place. After a successful change, Home Assistant reloads the entry. Verify that the new key can see the same hosts before revoking the old key.
+
+## Automations
+
+### Get one daily list of pending updates
+
+Paste this example into the automation editor in YAML mode. It finds pending DockMon updates dynamically and stays silent when the list is empty. The notification appears inside Home Assistant. Suggested category **Maintenance** and labels **Docker**, **Notifications**.
 
 ```yaml
-alias: DockMon restart alert
+alias: DockMon daily update digest
+triggers:
+  - trigger: time
+    at: "09:00:00"
+variables:
+  pending: >-
+    {{ expand(integration_entities('dockmon'))
+       | selectattr('entity_id', 'match', '^update[.]')
+       | selectattr('state', 'eq', 'on')
+       | map(attribute='name') | sort | list }}
+conditions:
+  - condition: template
+    value_template: "{{ pending | count > 0 }}"
+actions:
+  - action: persistent_notification.create
+    data:
+      notification_id: dockmon_pending_images
+      title: "DockMon • {{ pending | count }} pending image update(s)"
+      message: "{{ '- ' ~ (pending | join('\\n- ')) }}"
+mode: single
+```
+
+### Restart a container or install an image
+
+Use these as separate actions. Replace the sample IDs with entities from your own container device.
+
+```yaml
+- action: button.press
+  target:
+    entity_id: button.example_web_restart
+```
+
+```yaml
+- action: update.install
+  target:
+    entity_id: update.example_web_image_update
+```
+
+The update action installs DockMon’s latest candidate. It does not force a blocked update, bypass confirmation, pin a version or create a backup. Check DockMon after a timeout before trying again.
+
+### React to a restart
+
+Choose the container device and **Container restarted** in the automation editor. For more control, listen for `dockmon_event` in **Developer Tools → Events**. A successful restart action or auto-restart record produces `restarted`. Separate stop and start records remain separate events.
+
+```yaml
 triggers:
   - trigger: event
     event_type: dockmon_event
     event_data:
       event_type: restarted
-actions:
-  - action: persistent_notification.create
-    data:
-      title: DockMon restart
-      message: >-
-        {{ trigger.event.data.container_name }} restarted on
-        {{ trigger.event.data.host_name }} ({{ trigger.event.data.triggered_by }}).
-      notification_id: "dockmon_{{ trigger.event.data.container_key }}"
-mode: queued
+      container_name: example-web
 ```
 
-## Rolling update example
+Use `trigger.event.data.host_name` and `trigger.event.data.container_name` in messages. Payloads also include IDs, source type, timestamp, old and new state, severity and initiator when available. Filter by host ID if several hosts use the same container name.
 
-Use as a script in the script editor. Replace all sample IDs. Require both services to be healthy and both updates available. The first entity must come back current and healthy before the second is touched. Add a real DNS query check before the second install for production DNS. Keep Home Assistant and DockMon reachable independently of either server.
+## Refresh intervals
 
-```yaml
-alias: Rolling DNS updates
-mode: single
-sequence:
-  - condition: template
-    value_template: >-
-      {{ is_state('sensor.dns_a_health', 'healthy') and
-         is_state('sensor.dns_b_health', 'healthy') and
-         is_state('update.dns_a_image_update', 'on') and
-         is_state('update.dns_b_image_update', 'on') }}
-  - action: update.install
-    target:
-      entity_id: update.dns_a_image_update
-  - wait_template: >-
-      {{ is_state('update.dns_a_image_update', 'off') and
-         is_state('binary_sensor.dns_a_running', 'on') and
-         is_state('sensor.dns_a_health', 'healthy') }}
-    timeout: "00:15:00"
-    continue_on_timeout: false
-  - delay: "00:01:15"
-  - condition: template
-    value_template: >-
-      {{ is_state('sensor.dns_a_health', 'healthy') and
-         is_state('binary_sensor.dns_a_running', 'on') and
-         is_state('sensor.dns_b_health', 'healthy') and
-         is_state('update.dns_b_image_update', 'on') }}
-  - action: update.install
-    target:
-      entity_id: update.dns_b_image_update
-```
+| Data | Interval | Behavior |
+| --- | --- | --- |
+| Event history | 15 seconds | Overlapping windows catch late records. Event IDs prevent repeat delivery within a window. |
+| Inventory and health | 60 seconds | Uses container inspection when summary status lacks health details. |
+| Image status | 5 minutes | Reads cached DockMon results with up to three requests at a time. |
 
-For voice control, expose a named script that calls button.press on one chosen restart button. Avoid exposing all controls. No schedules or automatic restarts are enabled by this package.
+Event polling starts fresh on reload. Events from Home Assistant downtime are not replayed. The update trigger fires on a transition from current to pending. Use the update entity to find images already pending at startup.
 
-Run python test_logic.py for offline tests. Live Home Assistant and DockMon validation is still required.
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Setup button cannot find DockMon | Confirm the component directory, restart Home Assistant and try manual setup. |
+| HTTP 401 | Check whether the API key expired or was revoked. |
+| HTTP 403 during installation | Check `containers.update` and the key’s IP allowlist. Use **Reconfigure** to change keys. |
+| Image update unavailable | Enable image checks in DockMon and wait for a completed check. Floating tags may show digest suffixes to distinguish builds. |
+| CPU or memory unknown | Confirm that DockMon is collecting statistics for the host. |
+| Health unknown | Check access to container inspection and confirm the host is reachable. |
+| A Compose replica is missing | Replicas with the same host, project and service can share an identifier. Verify the target before issuing commands. |
+
+[Report an issue](https://github.com/ajtatum/ha-dockmon/issues) with the Home Assistant, DockMon and integration versions. Remove credentials and private addresses from logs.
+
+## License
+
+[MIT](LICENSE)

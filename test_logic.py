@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "custom_components/dockmon"))
-from logic import versions, classify, health, action_error, read_events
+from logic import inspect_health, versions, classify, health, action_error, read_events
 
 
 class Responses(unittest.IsolatedAsyncioTestCase):
@@ -40,6 +40,25 @@ class Responses(unittest.IsolatedAsyncioTestCase):
     def test_transitions(self):
         for state, expected in [("exited", "stopped"), ("running", "started")]:
             self.assertEqual(classify(dict(event_type="state_change", new_state=state)), expected)
+
+    def test_inspection(self):
+        for status in ("healthy", "unhealthy", "starting"):
+            payload = {"State": {"Running": True, "Health": {"Status": status}}}
+            self.assertEqual(health(dict(state="running", status="running",
+                                         dockmon_health=inspect_health(payload))), status)
+
+    def test_missing_probe(self):
+        for config in ({}, {"Healthcheck": {"Test": ["NONE"]}}):
+            self.assertEqual(inspect_health({"Config": config, "State": {"Running": True}}),
+                             "no_healthcheck")
+
+    def test_failed_inspection(self):
+        for payload in (None, {}, {"State": {"Running": True}},
+                        {"State": {"Running": True}, "Config": {"Healthcheck": {"Test": ["CMD"]}}}):
+            self.assertEqual(inspect_health(payload), "unknown")
+
+    def test_stopped(self):
+        self.assertEqual(inspect_health({"State": {"Running": False}}), "stopped")
 
     def test_health(self):
         for status, expected in [("Up 5s (health: starting)", "starting"),
